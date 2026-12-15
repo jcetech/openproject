@@ -1,0 +1,22 @@
+{
+  "82a0d6c3104de513edd8f9b1f1a11d633cd630b3a97851832fd55e5cb20222c2": {
+    "version": "18.0.2",
+    "files": {
+      "config/locales/en.yml": {
+        "base": "d4eb960ae9c9e520cea891d75e0d2d59079c64d6fb197037461eebace43d7739",
+        "result": "79c5aeb0b17d9a9667b47c2d8c54ac026123e17c693c2279f547d3185b3a00dc"
+      }
+    },
+    "file": "example-en.patch"
+  },
+  "8e0a8c7d1b4e5a5c96c48f4c7f2846d97af9c9686a934b472578d362f39f0e1d": {
+    "version": "18.0.2",
+    "files": {
+      "config/locales/crowdin/zh-CN.yml": {
+        "base": "612747d8adefd5d038d39b9db21e96e4788ddb875fd0b0a3521216faf14fca2e",
+        "result": "6f5995cfb6912abff738bc664b0e73d5543ca9ca7df8169d367ab391b826cdee"
+      }
+    },
+    "file": "example-zh.patch"
+  }
+}
