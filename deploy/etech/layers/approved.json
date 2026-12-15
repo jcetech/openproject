@@ -1,0 +1,12 @@
+{
+  "a51f69e9920413830f9ee5b976ec10b1cfad63d5acdb147862d22f7c5760c0e5": {
+    "version": "18.0.2",
+    "files": {
+      "app/models/queries/work_packages/selects/property_select.rb": {
+        "base": "d8857dc92118c62f593e11de608789f65c893ee623c3a6f8263cd97650d579bb",
+        "result": "b92b266d6172362b4e3df9236db53b67e1e0fd959812138f52d2e0835c6ca01b"
+      }
+    },
+    "file": "search-order.patch"
+  }
+}

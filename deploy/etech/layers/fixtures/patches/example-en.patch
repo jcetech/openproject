@@ -1,0 +1,12 @@
+diff --git a/config/locales/en.yml b/config/locales/en.yml
+--- a/config/locales/en.yml
++++ b/config/locales/en.yml
+@@ -4831,7 +4831,7 @@
+   label_work_package_edit: "Edit work package %{name}"
+   label_work_package_hierarchy: "Work package hierarchy"
+   label_work_package_new: "New work package"
+-  label_work_package_plural: "Work packages"
++  label_work_package_plural: "Work packages (OP18)"
+   label_work_package_status_new: "New status"
+   label_work_package_status_plural: "Work package statuses"
+   label_work_package_tracking: "Work package tracking"
