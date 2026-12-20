@@ -27,6 +27,8 @@
 
 import { WorkPackageStateLinkEvent } from 'core-app/features/work-packages/routing/wp-view-base/event-handling/event-handler-registry';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewEncapsulation, OnDestroy, DestroyRef, inject, signal, computed, effect, untracked, viewChild } from '@angular/core';
+import { WorkPackageViewFiltersService } from 'core-app/features/work-packages/routing/wp-view-base/view-services/wp-view-filters.service';
+import { QueryFilterInstanceResource } from 'core-app/features/hal/resources/query-filter-instance-resource';
 import { QueryResource } from 'core-app/features/hal/resources/query-resource';
 import { I18nService } from 'core-app/core/i18n/i18n.service';
 import {
@@ -84,6 +86,7 @@ interface TableViewState {
 }
 
 @Component({
+  styleUrl: './column-filters.css',
   templateUrl: './wp-table.component.html',
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,6 +96,68 @@ interface TableViewState {
 })
 export class WorkPackagesTableComponent implements OnInit, TableEventComponent, OnDestroy {
   protected readonly noResultsIcon = OpWorkPackagesIconComponent;
+  readonly showColumnFilters = signal(false);
+  readonly columnFilters = inject(WorkPackageViewFiltersService);
+  readonly editingColumn = signal<QueryFilterInstanceResource|null>(null);
+  private filterTimer?:ReturnType<typeof setTimeout>;
+
+  columnFilterId(id:string):string|undefined {
+    if (this.columnFilters.hidden.includes(id)) {
+      return undefined;
+    }
+    return this.columnFilters.availableFilters.find((item) => item.id === id)?.id;
+  }
+
+  columnSummary(filter:QueryFilterInstanceResource):string {
+    const labels = filter.values.map((value) => value && typeof value === 'object' ? value.name ?? value.id : value);
+    return [filter.operator.name, ...labels].join(' ');
+  }
+
+  editColumn(id:string):void {
+    const existing = this.columnFilters.cloneFilters().find((filter) => filter.id === id);
+    this.editingColumn.set(existing ?? this.columnFilters.instantiate(id));
+  }
+
+  applyColumn(filter:QueryFilterInstanceResource):void {
+    if (!filter.isCompletelyDefined()) {
+      return;
+    }
+    this.columnFilters.update([...this.columnFilters.current.filter((item) => item.id !== filter.id), filter]);
+    this.editingColumn.set(null);
+  }
+
+  clearColumn(id:string):void {
+    this.columnFilters.remove(id);
+    this.editingColumn.set(null);
+  }
+
+  subjectText():string {
+    const filter = this.columnFilters.find('subject');
+    const value = filter?.values[0];
+    return filter?.operator.id === '~' && typeof value === 'string' ? value : '';
+  }
+
+  filterSubject(value:string, delay = 350):void {
+    clearTimeout(this.filterTimer);
+    const text = value.trim();
+    this.filterTimer = setTimeout(() => {
+      if (!this.columnFilterId('subject')) {
+        return;
+      }
+      if (!text) {
+        this.columnFilters.remove('subject');
+      } else {
+        const filter = this.columnFilters.instantiate('subject');
+        const contains = filter.findOperator('~');
+        if (contains) {
+          filter.operator = contains;
+          filter.values = [text];
+          this.columnFilters.update([...this.columnFilters.current.filter((item) => item.id !== 'subject'), filter]);
+        }
+      }
+      this.cdRef.markForCheck();
+    }, delay);
+  }
 
   private readonly destroyRef = inject(DestroyRef);
 
@@ -101,6 +166,14 @@ export class WorkPackagesTableComponent implements OnInit, TableEventComponent, 
   readonly states = inject(States);
   readonly querySpace = inject(IsolatedQuerySpace);
   readonly I18n = inject(I18nService);
+  readonly filterLabels = {
+    filter: this.I18n.t('js.button_filter'),
+    subject: this.I18n.t('js.label_subject'),
+    all: this.I18n.t('js.label_all'),
+    clear: this.I18n.t('js.button_clear'),
+    apply: this.I18n.t('js.modals.button_apply'),
+  };
+
   readonly cdRef = inject(ChangeDetectorRef);
   readonly wpTableGroupBy = inject(WorkPackageViewGroupByService);
   readonly wpTableTimeline = inject(WorkPackageViewTimelineService);
@@ -186,6 +259,12 @@ export class WorkPackagesTableComponent implements OnInit, TableEventComponent, 
       configurationHeader: this.I18n.t('js.toolbar.settings.configure_view'),
     };
 
+    if (!this.isEmbedded && this.configuration.columnMenuEnabled) {
+      combineLatest([this.columnFilters.availableState.values$(), this.columnFilters.live$()])
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.cdRef.markForCheck());
+    }
+
     const statesCombined = combineLatest({
       results: this.querySpace.results.values$(),
       groupBy: this.wpTableGroupBy.live$(),
@@ -237,6 +316,7 @@ export class WorkPackagesTableComponent implements OnInit, TableEventComponent, 
   }
 
   public ngOnDestroy():void {
+    clearTimeout(this.filterTimer);
     this.workPackageTable?.destroy();
     this.wpTableHoverSync?.deactivate();
     this.scrollSync?.destroy();

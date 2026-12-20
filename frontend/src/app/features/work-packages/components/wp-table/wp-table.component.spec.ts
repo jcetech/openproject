@@ -58,6 +58,8 @@ import { shareModalUpdated } from 'core-app/features/work-packages/components/wp
 import { IsolatedQuerySpace } from 'core-app/features/work-packages/directives/query-space/isolated-query-space';
 import { WorkPackageViewBaselineService } from 'core-app/features/work-packages/routing/wp-view-base/view-services/wp-view-baseline.service';
 import { WorkPackageViewSortByService } from 'core-app/features/work-packages/routing/wp-view-base/view-services/wp-view-sort-by.service';
+import { WorkPackageViewFiltersService } from 'core-app/features/work-packages/routing/wp-view-base/view-services/wp-view-filters.service';
+import { QueryFilterInstanceResource } from 'core-app/features/hal/resources/query-filter-instance-resource';
 import { WorkPackageViewSumService } from 'core-app/features/work-packages/routing/wp-view-base/view-services/wp-view-sum.service';
 import { WorkPackageViewTimelineService } from 'core-app/features/work-packages/routing/wp-view-base/view-services/wp-view-timeline.service';
 import { tableRefreshRequest } from 'core-app/features/work-packages/routing/wp-view-base/work-packages-view.actions';
@@ -118,6 +120,7 @@ describe('WorkPackagesTableComponent lifecycle', () => {
       providers: [
         ...harnessProviders(new FakeDragAndDropService(), { workPackages: [] }),
         WorkPackageViewSumService,
+        WorkPackageViewFiltersService,
         { provide: WorkPackageViewBaselineService, useValue: { isActive: () => false, isChanged: () => false, isIncompatibleColumn: () => false, live$: () => of(null) } },
       ],
     }).compileComponents();
@@ -349,6 +352,7 @@ describe('WorkPackagesTableComponent physical columns', () => {
       providers: [
         ...harnessProviders(new FakeDragAndDropService(), { workPackages: [] }),
         WorkPackageViewSumService,
+        WorkPackageViewFiltersService,
         { provide: WorkPackageViewBaselineService, useValue: { isActive: () => baseline, isChanged: () => false, isIncompatibleColumn: () => false, live$: () => of(null) } },
       ],
     }).compileComponents();
@@ -460,6 +464,8 @@ function configureTableModule():void {
 
 describe('WorkPackagesTableComponent treegrid structure', () => {
   const translations = {
+    'js.button_filter': 'Filter',
+    'js.label_subject': 'Subject',
     'js.label_work_package_plural': 'Work packages',
     'js.label_sorting': 'Sorting',
     'js.toolbar.settings.configure_view': 'Configure view',
@@ -497,6 +503,7 @@ describe('WorkPackagesTableComponent treegrid structure', () => {
       providers: [
         ...harnessProviders(new FakeDragAndDropService(), { workPackages: [], translations, editing: {} }),
         WorkPackageViewSumService,
+        WorkPackageViewFiltersService,
         { provide: WorkPackageViewBaselineService, useValue: { isActive: () => baselineActive, isChanged: () => false, isIncompatibleColumn: () => false, live$: () => of(null) } },
         {
           provide: WorkPackageInlineCreateService,
@@ -840,6 +847,59 @@ describe('WorkPackagesTableComponent treegrid structure', () => {
       expect(actions).toHaveAccessibleName('Actions');
       expect(actions).toHaveTextContent('Actions');
       expect(actions).not.toHaveAttribute('aria-label');
+    });
+
+    it('keeps filter controls out of comparison mode', async () => {
+      baselineActive = true;
+      await mount({ columnMenuEnabled: true });
+      expect(within(headerRow()).queryByRole('button', { name: 'Filter' })).toBeNull();
+    });
+
+    it('ignores hidden filters and only replaces the requested column', async () => {
+      const component = await mount({ columnMenuEnabled: true });
+      const filters = TestBed.inject(WorkPackageViewFiltersService);
+      vi.spyOn(filters, 'availableFilters', 'get').mockReturnValue([buildColumn('search')] as unknown as typeof filters.availableFilters);
+      expect(component.columnFilterId('search')).toBeUndefined();
+      const status = { id: 'status' } as QueryFilterInstanceResource;
+      const draft = Object.create(QueryFilterInstanceResource.prototype, {
+        id: { value: 'id' },
+        isCompletelyDefined: { value: () => true },
+      }) as QueryFilterInstanceResource;
+      filters.update([status, { id: 'id' } as QueryFilterInstanceResource]);
+      component.applyColumn(draft);
+      expect(filters.current).toEqual([status, draft]);
+      component.clearColumn('id');
+      expect(filters.current).toEqual([status]);
+    });
+
+    it('filters Chinese subjects without losing other column filters', async () => {
+      const filters = TestBed.inject(WorkPackageViewFiltersService);
+      vi.spyOn(filters, 'availableFilters', 'get').mockReturnValue([buildColumn('subject')] as unknown as typeof filters.availableFilters);
+      const subject = Object.create(QueryFilterInstanceResource.prototype, {
+        id: { value: 'subject' },
+        findOperator: { value: () => ({ id: '~' }) },
+      }) as QueryFilterInstanceResource;
+      vi.spyOn(filters, 'instantiate').mockReturnValue(subject);
+      const status = { id: 'status' } as QueryFilterInstanceResource;
+      filters.update([status]);
+      await mount({ columnMenuEnabled: true });
+      const toggle = within(headerRow()).getByRole('button', { name: 'Filter' });
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      fireEvent.click(toggle);
+      const input = await screen.findByRole('searchbox', { name: 'Filter Subject' });
+      expect(getComputedStyle(input.closest('thead')!).position).toBe('sticky');
+      expect(getComputedStyle(input.closest('tr')!).position).not.toBe('sticky');
+      fireEvent.input(input, { target: { value: '调用' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(filters.find('subject')?.values).toEqual(['调用']));
+      expect(filters.find('status')).toBe(status);
+      fireEvent.click(toggle);
+      await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
+      fireEvent.click(toggle);
+      const reopened = await screen.findByRole('searchbox');
+      expect(reopened).toHaveValue('调用');
+      fireEvent.input(reopened, { target: { value: '' } });
+      await waitFor(() => expect(filters.current).toEqual([status]));
     });
 
     it('names the trailing header after the configuration control', async () => {
