@@ -1,5 +1,6 @@
 @let view = viewState();
 @if (view && view.query) {
+  @let canFilter = !isEmbedded && !view.baselineEnabled && !view.timelineVisible && configuration.columnMenuEnabled;
   <div class="work-packages-split-view--tabletimeline-content">
     <div class="work-packages-tabletimeline--table-side work-package-table--container __hidden_overflow_container">
       <table
@@ -73,7 +74,16 @@
                 <th class="wp-table--configuration-modal--trigger wp-table--context-menu-th wp-table--navigable-cell -short hide-when-print"
                   [attr.aria-label]="configuration.columnMenuEnabled ? text.configurationHeader : null">
                   @if (configuration.columnMenuEnabled) {
-                    <div class="generic-table--sort-header-outer">
+                    <div class="generic-table--sort-header-outer" [class.wp-column-filter-tools]="canFilter">
+                      @if (canFilter) {
+                        <button type="button" class="Button Button--invisible Button--small hide-when-print"
+                          [attr.aria-expanded]="showColumnFilters()" [attr.aria-label]="filterLabels.filter"
+                          [title]="filterLabels.filter" (click)="showColumnFilters.set(!showColumnFilters())">
+                          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                            <path fill="currentColor" d="M1 2h14v2L9 10v4H7v-4L1 4z" />
+                          </svg>
+                        </button>
+                      }
                       <wp-table-config-menu />
                     </div>
                   } @else {
@@ -82,6 +92,31 @@
                 </th>
               }
             </tr>
+            @if (canFilter && showColumnFilters()) {
+              <tr class="wp-column-filter-row hide-when-print" (keydown)="$event.stopPropagation()">
+                @if (configuration.dragAndDropEnabled) { <th></th> }
+                @for (column of view.columns; track column.href) {
+                  <th>
+                    @if (columnFilterId(column.id); as id) {
+                      @let current = columnFilters.find(id);
+                      @if (id === 'subject' && (!current || current.operator.id === '~')) {
+                        <input #subject type="search" [placeholder]="filterLabels.subject" [attr.aria-label]="filterLabels.filter + ' ' + filterLabels.subject"
+                          [value]="subjectText()"
+                          (input)="!$any($event).isComposing && filterSubject(subject.value)"
+                          (compositionend)="filterSubject(subject.value)"
+                          (keydown.enter)="!$any($event).isComposing && filterSubject(subject.value, 0)" />
+                      } @else {
+                        <button type="button" [class.wp-column-filter-active]="!!current" [title]="current ? columnSummary(current) : column.name" [attr.aria-label]="filterLabels.filter + ' ' + column.name"
+                          (click)="editColumn(id)">
+                          {{ current ? columnSummary(current) : filterLabels.all }} ▾
+                        </button>
+                      }
+                    }
+                  </th>
+                }
+                <th></th>
+              </tr>
+            }
           </thead>
           @if (showsBlankslate && !emptyStateDisplaced) {
             <tbody class="work-package--empty-tbody">
@@ -149,3 +184,17 @@
       </div>
     </div>
   }
+@if (editingColumn(); as draft) {
+  <div class="wp-column-filter-curtain hide-when-print" (click)="editingColumn.set(null)" aria-hidden="true"></div>
+  <div class="wp-column-filter-dialog advanced-filters" role="dialog" [attr.aria-label]="filterLabels.filter + ' ' + draft.name"
+    (keydown.escape)="editingColumn.set(null)">
+    <div query-filter [filter]="draft" [shouldFocus]="true"
+      (deactivateFilter)="clearColumn(draft.id)"></div>
+    <div class="wp-column-filter-actions">
+      <button type="button" class="Button Button--secondary Button--medium" (click)="clearColumn(draft.id)">{{ filterLabels.clear }}</button>
+      <button type="button" class="Button Button--secondary Button--medium" (click)="editingColumn.set(null)">{{ text.cancel }}</button>
+      <button type="button" class="Button Button--primary Button--medium" [disabled]="!draft.isCompletelyDefined()"
+        (click)="applyColumn(draft)">{{ filterLabels.apply }}</button>
+    </div>
+  </div>
+}
