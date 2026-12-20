@@ -36,6 +36,26 @@ RSpec.describe Queries::WorkPackages::Selects::PropertySelect do
   it_behaves_like "query column"
 
   describe "instances" do
+    it "ignores a scheduling migration for ordering until the next real update" do
+      column = described_class.instances.find { it.name == :updated_at }
+      ids = ApplicationRecord.connection.select_values(<<~SQL)
+        WITH work_packages(id, created_at, updated_at) AS (
+          VALUES (1, 1, 10), (2, 2, 10), (3, 3, 11), (4, 4, 6), (5, 5, 12)
+        ), journals(journable_type, journable_id, version, created_at, cause) AS (
+          VALUES ('WorkPackage', 1, 1, 10, '{"feature":"scheduling_mode_adjusted"}'::jsonb),
+                 ('WorkPackage', 2, 1, 8, NULL),
+                 ('WorkPackage', 2, 2, 10, '{"feature":"scheduling_mode_adjusted"}'::jsonb),
+                 ('WorkPackage', 5, 1, 7, NULL),
+                 ('WorkPackage', 5, 2, 9, '{"feature":"scheduling_mode_adjusted"}'::jsonb),
+                 ('WorkPackage', 5, 3, 12, '{"feature":"scheduling_mode_adjusted"}'::jsonb),
+                 ('WorkPackage', 3, 1, 10, '{"feature":"scheduling_mode_adjusted"}'::jsonb)
+        )
+        SELECT id FROM work_packages ORDER BY #{column.sortable} DESC
+      SQL
+
+      expect(ids).to eq([3, 2, 5, 4, 1])
+    end
+
     it "the done_ratio column exists" do
       expect(described_class.instances.map(&:name)).to include :done_ratio
     end

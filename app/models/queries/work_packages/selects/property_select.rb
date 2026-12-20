@@ -154,7 +154,23 @@ class Queries::WorkPackages::Selects::PropertySelect < Queries::WorkPackages::Se
       groupable: "#{WorkPackage.table_name}.responsible_id"
     },
     updated_at: {
-      sortable: "#{WorkPackage.table_name}.updated_at",
+      # Ignore the automatic scheduling migration only while it is still the latest update.
+      sortable: <<~SQL.squish,
+        (CASE WHEN EXISTS (
+           SELECT 1 FROM journals migration
+           WHERE migration.journable_type = 'WorkPackage'
+             AND migration.journable_id = work_packages.id
+             AND migration.created_at = work_packages.updated_at
+             AND migration.cause->>'feature' = 'scheduling_mode_adjusted'
+         ) THEN COALESCE((
+           SELECT activity.created_at FROM journals activity
+           WHERE activity.journable_type = 'WorkPackage'
+             AND activity.journable_id = work_packages.id
+             AND activity.created_at < work_packages.updated_at
+             AND activity.cause->>'feature' IS DISTINCT FROM 'scheduling_mode_adjusted'
+           ORDER BY activity.version DESC LIMIT 1
+         ), work_packages.created_at) ELSE work_packages.updated_at END)
+      SQL
       default_order: "desc"
     },
     category: {
